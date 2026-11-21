@@ -124,6 +124,7 @@ export class FarmGrid {
     const targetTile = this.getTile(x + offset.dx, y + offset.dy);
     const currentTile = this.getTile(x, y);
 
+    // Swap crops between tiles (both tiles must have crops or allow move into empty)
     const tempCrop = currentTile.crop;
     currentTile.crop = targetTile.crop;
     targetTile.crop = tempCrop;

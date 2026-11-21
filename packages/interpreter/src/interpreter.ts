@@ -112,6 +112,38 @@ export class Interpreter {
         return 0;
       },
       abs: (x: number) => Math.abs(x),
+      sum: (iterable: unknown[], start: number = 0) => {
+        if (!Array.isArray(iterable)) return start;
+        return iterable.reduce((acc: number, val: unknown) => acc + (typeof val === 'number' ? val : 0), start);
+      },
+      enumerate: (iterable: unknown[], start: number = 0) => {
+        if (!Array.isArray(iterable)) return [];
+        return iterable.map((item, idx) => [idx + start, item]);
+      },
+      zip: (...iterables: unknown[][]) => {
+        if (iterables.length === 0) return [];
+        const minLen = Math.min(...iterables.map((arr) => (Array.isArray(arr) ? arr.length : 0)));
+        const res: unknown[][] = [];
+        for (let i = 0; i < minLen; i++) {
+          res.push(iterables.map((arr) => arr[i]));
+        }
+        return res;
+      },
+      reversed: (iterable: unknown) => {
+        if (Array.isArray(iterable)) return [...iterable].reverse();
+        if (typeof iterable === 'string') return iterable.split('').reverse().join('');
+        return iterable;
+      },
+      sorted: (iterable: unknown[], reverse: boolean = false) => {
+        if (!Array.isArray(iterable)) return [];
+        const copy = [...iterable];
+        copy.sort((a, b) => {
+          if ((a as number | string) < (b as number | string)) return reverse ? 1 : -1;
+          if ((a as number | string) > (b as number | string)) return reverse ? -1 : 1;
+          return 0;
+        });
+        return copy;
+      },
       min: (...args: unknown[]) => {
         const flat = args.length === 1 && Array.isArray(args[0]) ? args[0] : args;
         return Math.min(...(flat as number[]));
@@ -348,11 +380,18 @@ export class Interpreter {
       }
       case 'ForStatement': {
         const iterable = yield* this.evaluateExpression(stmt.iterable);
-        if (!Array.isArray(iterable) && typeof iterable !== 'string') {
+        let items: unknown[] = [];
+        if (Array.isArray(iterable)) {
+          items = iterable;
+        } else if (typeof iterable === 'string') {
+          items = iterable.split('');
+        } else if (typeof iterable === 'object' && iterable !== null) {
+          items = Object.keys(iterable);
+        } else {
           throw new RuntimeError(`'${typeof iterable}' object is not iterable.`, stmt.span);
         }
 
-        for (const item of iterable) {
+        for (const item of items) {
           yield* this.chargeTick(this.costs.loopStep, stmt.span);
           this.env.set(stmt.variable, item);
 
@@ -562,7 +601,7 @@ export class Interpreter {
           throw new RuntimeError(`Cannot read property '${expr.property}' of ${obj}.`, expr.span);
         }
 
-        // Support string/list methods like .append(), .keys() safely
+        // Support string/list/dict methods like .append(), .keys(), .get() safely
         if (Array.isArray(obj)) {
           if (expr.property === 'append') {
             return (item: unknown) => obj.push(item);
@@ -572,11 +611,27 @@ export class Interpreter {
           }
         }
 
-        if (typeof obj === 'object' && expr.property in obj) {
+        if (typeof obj === 'object' && obj !== null) {
           const record = obj as Record<string, unknown>;
-          const val = record[expr.property];
-          if (typeof val === 'function') return val.bind(obj);
-          return val;
+          if (expr.property === 'get') {
+            return (key: string, defaultVal: unknown = null) => {
+              return record[key] !== undefined ? record[key] : defaultVal;
+            };
+          }
+          if (expr.property === 'keys') {
+            return () => Object.keys(record);
+          }
+          if (expr.property === 'values') {
+            return () => Object.values(record);
+          }
+          if (expr.property === 'items') {
+            return () => Object.entries(record);
+          }
+          if (expr.property in obj) {
+            const val = record[expr.property];
+            if (typeof val === 'function') return val.bind(obj);
+            return val;
+          }
         }
 
         throw new RuntimeError(`Object has no attribute '${expr.property}'.`, expr.span);

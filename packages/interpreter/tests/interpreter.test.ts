@@ -102,4 +102,35 @@ r2 = randint(1, 1000)
     const res = runScript('arr = [10, 20, 30]\narr[1] += 5');
     expect(res.scope.arr).toEqual([10, 25, 30]);
   });
+
+  it('correctly computes right-associative exponentiation (**)', () => {
+    // 2 ** 3 ** 2 == 2 ** 9 == 512 in Python (not (2**3)**2 = 64)
+    const res = runScript('ans = 2 ** 3 ** 2');
+    expect(res.scope.ans).toBe(512);
+  });
+
+  it('supports pythonic builtins and dict methods (.get, .keys, enumerate, zip, sorted, reversed)', () => {
+    const code = `
+d = {"a": 10, "b": 20}
+a_val = d.get("a", 0)
+c_val = d.get("c", 99)
+keys_list = d.keys()
+
+nums = [3, 1, 4]
+s = sorted(nums)
+r = reversed(nums)
+total = sum(nums)
+pairs = zip(["x", "y"], [1, 2])
+indexed = enumerate(["first", "second"])
+`;
+    const res = runScript(code);
+    expect(res.scope.a_val).toBe(10);
+    expect(res.scope.c_val).toBe(99);
+    expect(res.scope.keys_list).toEqual(['a', 'b']);
+    expect(res.scope.s).toEqual([1, 3, 4]);
+    expect(res.scope.r).toEqual([4, 1, 3]);
+    expect(res.scope.total).toBe(8);
+    expect(res.scope.pairs).toEqual([['x', 1], ['y', 2]]);
+    expect(res.scope.indexed).toEqual([[0, 'first'], [1, 'second']]);
+  });
 });

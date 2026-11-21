@@ -399,11 +399,11 @@ export class Parser {
   }
 
   private power(): ExpressionNode {
-    let expr = this.unary();
+    const expr = this.unary();
 
-    while (this.match(TokenType.POWER)) {
-      const right = this.unary();
-      expr = {
+    if (this.match(TokenType.POWER)) {
+      const right = this.power(); // Right-associative recursion for **
+      return {
         type: 'BinaryExpression',
         operator: '**',
         left: expr,

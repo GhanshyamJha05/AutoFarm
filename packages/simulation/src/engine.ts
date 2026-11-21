@@ -2,6 +2,7 @@ import {
   Lexer,
   Parser,
   Interpreter,
+  ExecutionYield,
   FeatureGate,
   LanguageFeature,
   SeededRNG,
@@ -202,6 +203,47 @@ export class SimulationEngine {
     };
 
     return fullContext;
+  }
+
+  public *createSteppableExecution(code: string): Generator<ExecutionYield, SimulationResult, void> {
+    let interpreterRef: Interpreter | null = null;
+    const hostContext = this.createHostContext(() => {
+      if (!interpreterRef) throw new Error('Interpreter not initialized');
+      return interpreterRef;
+    });
+
+    const lexer = new Lexer(code);
+    const tokens = lexer.tokenize();
+    const parser = new Parser(tokens);
+    const ast = parser.parse();
+
+    const featureGate = new FeatureGate(this.config.unlockedFeatures);
+    const interpreter = new Interpreter({
+      seed: this.config.seed ?? 1337,
+      maxTicks: this.config.maxTicks ?? 2_000_000,
+      featureGate,
+      hostContext,
+    });
+    interpreterRef = interpreter;
+
+    const generator = interpreter.run(ast);
+    for (const step of generator) {
+      yield step;
+    }
+
+    return {
+      ticks: interpreter.getTicks(),
+      instructions: interpreter.getInstructionCount(),
+      inventory: this.drone.getState().inventory,
+      prints: interpreter.getPrints(),
+      replay: {
+        seed: this.config.seed ?? 1337,
+        initialGridSize: this.farm.size,
+        actions: this.replayActions,
+        finalTicks: interpreter.getTicks(),
+      },
+      gridSnapshot: this.farm.toJSON(),
+    };
   }
 
   public execute(code: string): SimulationResult {
