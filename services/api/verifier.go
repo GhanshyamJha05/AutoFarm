@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 )
 
@@ -59,7 +60,7 @@ func NewMiniSim(gridSize int) *MiniSim {
 }
 
 func coordKey(x, y int) string {
-	return strings.Join([]string{string(rune('0' + x)), string(rune('0' + y))}, ",")
+	return strconv.Itoa(x) + "," + strconv.Itoa(y)
 }
 
 func (s *MiniSim) advanceTicks(t int) {

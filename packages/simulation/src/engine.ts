@@ -35,6 +35,7 @@ export interface SimulationConfig {
   gridSize?: number;
   seed?: number;
   unlockedFeatures?: LanguageFeature[];
+  unlockedCommands?: string[];
   maxTicks?: number;
 }
 
@@ -53,8 +54,14 @@ export class SimulationEngine {
   }
 
   public createHostContext(interpreterGetter: () => Interpreter): Record<string, unknown> {
-    return {
+    const allowed = this.config.unlockedCommands ? new Set(this.config.unlockedCommands) : null;
+    const isCmdAllowed = (name: string) => !allowed || allowed.has(name);
+
+    const fullContext: Record<string, unknown> = {
       move: (dir: string) => {
+        if (!isCmdAllowed('move')) {
+          throw new Error("Command 'move' is locked. Research it in the Tech Tree or advance missions.");
+        }
         const direction = dir as Direction;
         const ok = this.drone.move(direction, this.farm.size);
         const interp = interpreterGetter();
@@ -68,6 +75,9 @@ export class SimulationEngine {
         return ok;
       },
       plant: (cropName: string) => {
+        if (!isCmdAllowed('plant')) {
+          throw new Error("Command 'plant' is locked. Research it in the Tech Tree or advance missions.");
+        }
         const ok = this.farm.plant(this.drone.x, this.drone.y, cropName as CropType);
         const interp = interpreterGetter();
         this.farm.advanceTicks(200);
@@ -80,6 +90,9 @@ export class SimulationEngine {
         return ok;
       },
       harvest: () => {
+        if (!isCmdAllowed('harvest')) {
+          throw new Error("Command 'harvest' is locked. Research it in the Tech Tree or advance missions.");
+        }
         const result = this.farm.harvest(this.drone.x, this.drone.y);
         const interp = interpreterGetter();
         this.farm.advanceTicks(200);
@@ -95,6 +108,9 @@ export class SimulationEngine {
         return result !== null;
       },
       water: () => {
+        if (!isCmdAllowed('water')) {
+          throw new Error("Command 'water' is locked. Research it in the Tech Tree or advance missions.");
+        }
         const ok = this.farm.water(this.drone.x, this.drone.y);
         const interp = interpreterGetter();
         this.farm.advanceTicks(150);
@@ -107,6 +123,9 @@ export class SimulationEngine {
         return ok;
       },
       till: () => {
+        if (!isCmdAllowed('till')) {
+          throw new Error("Command 'till' is locked. Research it in the Tech Tree or advance missions.");
+        }
         const ok = this.farm.till(this.drone.x, this.drone.y);
         const interp = interpreterGetter();
         this.farm.advanceTicks(150);
@@ -119,10 +138,16 @@ export class SimulationEngine {
         return ok;
       },
       get_tile_type: () => {
+        if (!isCmdAllowed('get_tile_type')) {
+          throw new Error("Command 'get_tile_type' is locked.");
+        }
         const tile = this.farm.getTile(this.drone.x, this.drone.y);
         return tile.soil;
       },
       get_crop_state: () => {
+        if (!isCmdAllowed('get_crop_state')) {
+          throw new Error("Command 'get_crop_state' is locked.");
+        }
         const tile = this.farm.getTile(this.drone.x, this.drone.y);
         if (!tile.crop) return null;
         return {
@@ -134,13 +159,22 @@ export class SimulationEngine {
         };
       },
       get_position: () => {
+        if (!isCmdAllowed('get_position')) {
+          throw new Error("Command 'get_position' is locked.");
+        }
         return [this.drone.x, this.drone.y];
       },
       can_harvest: () => {
+        if (!isCmdAllowed('can_harvest')) {
+          throw new Error("Command 'can_harvest' is locked.");
+        }
         const tile = this.farm.getTile(this.drone.x, this.drone.y);
         return tile.crop !== null && tile.crop.isMature;
       },
       measure: () => {
+        if (!isCmdAllowed('measure')) {
+          throw new Error("Command 'measure' is locked.");
+        }
         const tile = this.farm.getTile(this.drone.x, this.drone.y);
         if (tile.crop && tile.crop.petalCount !== undefined) {
           return tile.crop.petalCount;
@@ -148,6 +182,9 @@ export class SimulationEngine {
         return 0;
       },
       swap: (dir: string) => {
+        if (!isCmdAllowed('swap')) {
+          throw new Error("Command 'swap' is locked.");
+        }
         const ok = this.farm.swap(this.drone.x, this.drone.y, dir as Direction);
         const interp = interpreterGetter();
         this.farm.advanceTicks(250);
@@ -163,6 +200,8 @@ export class SimulationEngine {
         return this.farm.size;
       },
     };
+
+    return fullContext;
   }
 
   public execute(code: string): SimulationResult {

@@ -227,7 +227,20 @@ export const useGameStore = create<GameState>((set, get) => {
 
       // Initialize fresh engine if not stepping
       if (!activeGenerator || state.status === 'idle' || state.status === 'done' || state.status === 'error') {
-        const engine = new SimulationEngine({ gridSize: state.gridSize, seed: 1337 });
+        const currentLvl = campaignManager.getLevel(state.currentLevelId);
+        const unlockedFeatures = currentLvl
+          ? [...techManager.getUnlockedFeatures(), ...currentLvl.allowedFeatures]
+          : techManager.getUnlockedFeatures();
+        const unlockedCommands = currentLvl
+          ? [...techManager.getUnlockedCommands(), ...currentLvl.allowedCommands]
+          : techManager.getUnlockedCommands();
+
+        const engine = new SimulationEngine({
+          gridSize: state.gridSize,
+          seed: 1337,
+          unlockedFeatures,
+          unlockedCommands,
+        });
         activeEngine = engine;
 
         try {
@@ -237,11 +250,20 @@ export const useGameStore = create<GameState>((set, get) => {
           const ast = parser.parse();
 
           // Enforce tech-tree gating dynamically
-          const currentLvl = campaignManager.getLevel(state.currentLevelId);
-          const unlockedFeatures = currentLvl
-            ? [...techManager.getUnlockedFeatures(), ...currentLvl.allowedFeatures]
-            : techManager.getUnlockedFeatures();
           const featureGate = new FeatureGate(unlockedFeatures);
+
+          // Apply drone speed bonus from tech tree to tick costs
+          const speedMultiplier = techManager.getSpeedMultiplier();
+          const scaledTickCosts = {
+            farmActions: {
+              move: Math.round(200 * speedMultiplier),
+              plant: Math.round(200 * speedMultiplier),
+              harvest: Math.round(200 * speedMultiplier),
+              water: Math.round(150 * speedMultiplier),
+              till: Math.round(150 * speedMultiplier),
+              swap: Math.round(250 * speedMultiplier),
+            },
+          };
 
           let interpRef: Interpreter | null = null;
           const hostContext = engine.createHostContext(() => {
@@ -252,6 +274,7 @@ export const useGameStore = create<GameState>((set, get) => {
             seed: 1337,
             featureGate,
             hostContext,
+            tickCosts: scaledTickCosts,
             onPrint: (msg) => {
               set((s) => ({ consoleLogs: [...s.consoleLogs, `[Log] ${msg}`] }));
             },

@@ -1,11 +1,12 @@
-import React, { useMemo } from 'react';
-import CodeMirror from '@uiw/react-codemirror';
+import React, { useMemo, useEffect } from 'react';
+import CodeMirror, { ReactCodeMirrorRef } from '@uiw/react-codemirror';
 import { python } from '@codemirror/lang-python';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { autocompletion, CompletionContext } from '@codemirror/autocomplete';
 import { EditorView, Decoration, DecorationSet } from '@codemirror/view';
 import { StateField, StateEffect, RangeSetBuilder, Transaction } from '@codemirror/state';
 import { DRONE_API_SPEC } from '@autofarm/simulation';
+import { AlertCircle } from 'lucide-react';
 
 interface CodeEditorProps {
   code: string;
@@ -48,7 +49,21 @@ const activeLineField = StateField.define<DecorationSet>({
 export const CodeEditor: React.FC<CodeEditorProps> = ({
   code,
   onChange,
+  activeLine,
+  errorMessage,
 }) => {
+  const editorRef = React.useRef<ReactCodeMirrorRef>(null);
+
+  // Dispatch active line highlight whenever activeLine prop changes
+  useEffect(() => {
+    const view = editorRef.current?.view;
+    if (view) {
+      view.dispatch({
+        effects: setActiveLineEffect.of(activeLine),
+      });
+    }
+  }, [activeLine]);
+
   // Autocomplete provider for AutoFarm Drone API
   const droneCompletion = useMemo(() => {
     return autocompletion({
@@ -86,6 +101,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     <div className="w-full h-full relative border border-[var(--color-border)] rounded-lg overflow-hidden bg-[#282c34] flex flex-col">
       <div className="flex-1 overflow-auto">
         <CodeMirror
+          ref={editorRef}
           value={code}
           height="100%"
           theme={oneDark}
@@ -120,6 +136,20 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           style={{ height: '100%', fontSize: '14px', fontFamily: 'Cascadia Code, Consolas, monospace' }}
         />
       </div>
+
+      {/* Inline Error Message Panel */}
+      {errorMessage && (
+        <div
+          role="alert"
+          className="border-t border-rose-800 bg-rose-950/90 text-rose-200 px-3 py-2 text-xs font-mono flex items-start gap-2 shrink-0 animate-in fade-in"
+        >
+          <AlertCircle size={15} className="text-rose-400 shrink-0 mt-0.5" />
+          <div className="flex-1 break-all">
+            <span className="font-semibold text-rose-300">Runtime Error: </span>
+            {errorMessage}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

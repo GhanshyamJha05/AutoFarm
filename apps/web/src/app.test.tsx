@@ -8,6 +8,7 @@ vi.mock('./renderer/PixiFarmRenderer', () => {
     PixiFarmRenderer: class {
       async init() {}
       resize() {}
+      render() {}
       renderFarm() {}
       destroy() {}
     },

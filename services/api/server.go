@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -60,6 +62,25 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/leaderboard/{levelId}", s.handleGetLeaderboard)
 	mux.HandleFunc("POST /api/leaderboard/submit", s.handleSubmitScore)
 	mux.HandleFunc("POST /api/verify", s.handleVerifyReplay)
+
+	// Static frontend file serving if STATIC_DIR is provided
+	staticDir := os.Getenv("STATIC_DIR")
+	if staticDir != "" {
+		fileServer := http.FileServer(http.Dir(staticDir))
+		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/api/") {
+				http.NotFound(w, r)
+				return
+			}
+			path := filepath.Join(staticDir, filepath.Clean(r.URL.Path))
+			if info, err := os.Stat(path); err != nil || info.IsDir() {
+				// Fallback to index.html for SPA client-side routing
+				http.ServeFile(w, r, filepath.Join(staticDir, "index.html"))
+				return
+			}
+			fileServer.ServeHTTP(w, r)
+		})
+	}
 
 	return s.corsMiddleware(mux)
 }

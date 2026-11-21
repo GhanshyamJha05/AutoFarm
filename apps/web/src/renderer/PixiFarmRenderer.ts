@@ -113,6 +113,15 @@ export class PixiFarmRenderer {
     }
   }
 
+  public render(
+    gridSize: number,
+    tiles: FarmTile[][],
+    droneState: { x: number; y: number; facing: string },
+    currentTick: number
+  ): void {
+    this.renderFarm(gridSize, tiles, droneState, currentTick);
+  }
+
   public renderFarm(
     gridSize: number,
     tiles: FarmTile[][],
@@ -267,8 +276,16 @@ export class PixiFarmRenderer {
     const targetX = droneState.x * this.tileSize + this.tileSize / 2;
     const targetY = droneState.y * this.tileSize + this.tileSize / 2;
 
-    this.droneGraphic.x = targetX;
-    this.droneGraphic.y = targetY;
+    // Smooth drone interpolation if previous position exists
+    if (this.droneGraphic.x === 0 && this.droneGraphic.y === 0) {
+      this.droneGraphic.x = targetX;
+      this.droneGraphic.y = targetY;
+    } else {
+      this.droneGraphic.x += (targetX - this.droneGraphic.x) * 0.45;
+      this.droneGraphic.y += (targetY - this.droneGraphic.y) * 0.45;
+      if (Math.abs(this.droneGraphic.x - targetX) < 0.5) this.droneGraphic.x = targetX;
+      if (Math.abs(this.droneGraphic.y - targetY) < 0.5) this.droneGraphic.y = targetY;
+    }
 
     // Rotate facing indicator
     if (droneState.facing === 'north') this.droneGraphic.rotation = 0;
