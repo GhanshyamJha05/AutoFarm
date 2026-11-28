@@ -5,9 +5,11 @@ import { PixiFarmRenderer } from '../renderer/PixiFarmRenderer';
 
 export const FarmCanvas: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pixiHostRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pixiRendererRef = useRef<PixiFarmRenderer | null>(null);
   const [useWebGL, setUseWebGL] = useState(true);
+  const [isRendererReady, setIsRendererReady] = useState(false);
 
   const gridSize = useGameStore((s) => s.gridSize);
   const tiles = useGameStore((s) => s.tiles);
@@ -17,42 +19,60 @@ export const FarmCanvas: React.FC = () => {
   // Initialize Pixi renderer if WebGL is enabled
   useEffect(() => {
     if (!useWebGL) return;
-    const canvas = canvasRef.current;
+    const host = pixiHostRef.current;
     const container = containerRef.current;
-    if (!canvas || !container) return;
+    if (!host || !container) return;
 
     let isMounted = true;
     const renderer = new PixiFarmRenderer();
     pixiRendererRef.current = renderer;
 
     const w = container.clientWidth || 500;
-    const h = container.clientHeight || 500;
+    const h = container.clientHeight || 400;
 
-    renderer.init(canvas, w, h).catch((err) => {
-      console.warn('WebGL Pixi initialization fallback to 2D:', err);
-      if (isMounted) setUseWebGL(false);
-    });
+    renderer
+      .init(host, w, h)
+      .then(() => {
+        if (isMounted) {
+          const state = useGameStore.getState();
+          renderer.render(state.gridSize, state.tiles, state.drone, state.ticks);
+          setIsRendererReady(true);
+        }
+      })
+      .catch((err) => {
+        console.warn('WebGL Pixi initialization fallback to 2D:', err);
+        if (isMounted) setUseWebGL(false);
+      });
 
-    const handleResize = () => {
-      if (container && renderer) {
-        renderer.resize(container.clientWidth, container.clientHeight);
-      }
-    };
-    window.addEventListener('resize', handleResize);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const { width, height } = entry.contentRect;
+          if (width > 0 && height > 0) {
+            renderer.resize(width, height);
+            const state = useGameStore.getState();
+            renderer.render(state.gridSize, state.tiles, state.drone, state.ticks);
+          }
+        }
+      });
+      observer.observe(container);
+    }
 
     return () => {
       isMounted = false;
-      window.removeEventListener('resize', handleResize);
+      setIsRendererReady(false);
+      observer?.disconnect();
       renderer.destroy();
       pixiRendererRef.current = null;
     };
   }, [useWebGL]);
 
-  // Pixi render update loop
+  // Pixi render update loop (runs after init resolves AND whenever state updates)
   useEffect(() => {
-    if (!useWebGL || !pixiRendererRef.current) return;
+    if (!useWebGL || !isRendererReady || !pixiRendererRef.current) return;
     pixiRendererRef.current.render(gridSize, tiles, drone, ticks);
-  }, [useWebGL, gridSize, tiles, drone, ticks]);
+  }, [useWebGL, isRendererReady, gridSize, tiles, drone, ticks]);
 
   // Fallback 2D Canvas render (if WebGL unavailable or in test env)
   useEffect(() => {
@@ -66,7 +86,7 @@ export const FarmCanvas: React.FC = () => {
 
     const dpr = window.devicePixelRatio || 1;
     const w = container.clientWidth || 500;
-    const h = container.clientHeight || 500;
+    const h = container.clientHeight || 400;
 
     canvas.width = w * dpr;
     canvas.height = h * dpr;
@@ -76,47 +96,39 @@ export const FarmCanvas: React.FC = () => {
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // 1. Background clear
     ctx.fillStyle = '#141e18';
     ctx.fillRect(0, 0, w, h);
 
-    // 2. Tile grid math
-    const maxGridPixel = Math.min(w - 40, h - 40);
-    const tileSize = Math.max(32, Math.min(64, Math.floor(maxGridPixel / gridSize)));
+    const maxGridPixel = Math.max(120, Math.min(w - 40, h - 40));
+    const tileSize = Math.max(28, Math.min(84, Math.floor(maxGridPixel / Math.max(1, gridSize))));
     const totalGridWidth = gridSize * tileSize;
     const totalGridHeight = gridSize * tileSize;
     const startX = Math.floor((w - totalGridWidth) / 2);
     const startY = Math.floor((h - totalGridHeight) / 2);
 
-    // 3. Render Tiles
     for (let y = 0; y < gridSize; y++) {
       for (let x = 0; x < gridSize; x++) {
         const tile: FarmTile | undefined = tiles[y]?.[x];
         const tileX = startX + x * tileSize;
         const tileY = startY + y * tileSize;
 
-        // Base tile color
-        let soilColor = '#243a2b';
-        if (tile?.soil === 'tilled') soilColor = '#4a3323';
-        if (tile?.soil === 'hydrated') soilColor = '#2f3b2d';
+        let soilColor = '#2e4734';
+        if (tile?.soil === 'tilled') soilColor = '#5a3e2b';
+        if (tile?.soil === 'hydrated') soilColor = '#364335';
 
         ctx.fillStyle = soilColor;
         ctx.fillRect(tileX + 1, tileY + 1, tileSize - 2, tileSize - 2);
 
-        // Grid border
-        ctx.strokeStyle = '#1b2b20';
+        ctx.strokeStyle = '#1f2f24';
         ctx.lineWidth = 1;
         ctx.strokeRect(tileX + 0.5, tileY + 0.5, tileSize - 1, tileSize - 1);
 
-        // Moisture dot
-        if (tile && tile.moisture > 20) {
+        if (tile && tile.moisture > 0) {
+          const moistureH = Math.min(tileSize - 6, (tile.moisture / 100) * (tileSize - 6));
           ctx.fillStyle = '#38bdf8';
-          ctx.beginPath();
-          ctx.arc(tileX + tileSize - 6, tileY + 6, 2.5, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.fillRect(tileX + 3, tileY + tileSize - 3 - moistureH, 3, moistureH);
         }
 
-        // Render Crop
         if (tile?.crop) {
           const crop = tile.crop;
           const centerX = tileX + tileSize / 2;
@@ -156,7 +168,6 @@ export const FarmCanvas: React.FC = () => {
       }
     }
 
-    // 4. Render Drone
     const droneCenterX = startX + drone.x * tileSize + tileSize / 2;
     const droneCenterY = startY + drone.y * tileSize + tileSize / 2;
 
@@ -193,7 +204,6 @@ export const FarmCanvas: React.FC = () => {
 
     ctx.restore();
 
-    // 5. Diurnal Day/Night overlay
     const cycleProgress = (ticks % 2400) / 2400;
     const nightFactor = Math.sin(cycleProgress * Math.PI * 2);
     if (nightFactor > 0.1) {
@@ -207,17 +217,32 @@ export const FarmCanvas: React.FC = () => {
     ctx.restore();
   }, [useWebGL, gridSize, tiles, drone, ticks]);
 
+  const currentTile = tiles[drone.y]?.[drone.x];
+
   return (
     <div
       ref={containerRef}
-      className="w-full h-full min-h-[300px] flex items-center justify-center bg-[var(--color-night)] rounded-lg overflow-hidden border border-[var(--color-border)] relative"
+      className="w-full h-full min-h-[280px] flex items-center justify-center bg-[#141e18] rounded-lg overflow-hidden border border-[var(--color-border)] relative"
     >
-      <canvas
-        ref={canvasRef}
-        className="block w-full h-full"
-        tabIndex={0}
-        aria-label="Interactive farm grid canvas showing drone, soil tiles, and crops"
-      />
+      {useWebGL ? (
+        <div ref={pixiHostRef} className="w-full h-full" />
+      ) : (
+        <canvas
+          ref={canvasRef}
+          className="block w-full h-full"
+          tabIndex={0}
+          aria-label="Interactive farm grid canvas showing drone, soil tiles, and crops"
+        />
+      )}
+      <div className="pointer-events-none absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[11px] font-mono text-[#b2b7a8]">
+        <span className="px-2 py-0.5 rounded bg-[#141e18]/85 border border-[#435848]/70 tabular-nums">
+          Grid {gridSize}×{gridSize} · Drone ({drone.x}, {drone.y}) · {currentTile?.soil ?? 'grass'}
+          {currentTile?.crop ? ` · ${currentTile.crop.type} ${Math.floor(currentTile.crop.growth)}%` : ''}
+        </span>
+        <span className="px-2 py-0.5 rounded bg-[#141e18]/85 border border-[#435848]/70">
+          {useWebGL ? 'WebGL' : '2D'}
+        </span>
+      </div>
     </div>
   );
 };

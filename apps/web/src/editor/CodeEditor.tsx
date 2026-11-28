@@ -54,13 +54,21 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
 }) => {
   const editorRef = React.useRef<ReactCodeMirrorRef>(null);
 
-  // Dispatch active line highlight whenever activeLine prop changes
+  // Dispatch active line highlight and scroll into view whenever activeLine prop changes
   useEffect(() => {
     const view = editorRef.current?.view;
     if (view) {
-      view.dispatch({
-        effects: setActiveLineEffect.of(activeLine),
-      });
+      const effects = [setActiveLineEffect.of(activeLine)];
+      if (activeLine !== null && activeLine > 0 && activeLine <= view.state.doc.lines) {
+        const line = view.state.doc.line(activeLine);
+        view.dispatch({
+          effects,
+          selection: { anchor: line.from },
+          scrollIntoView: true,
+        });
+      } else {
+        view.dispatch({ effects });
+      }
     }
   }, [activeLine]);
 

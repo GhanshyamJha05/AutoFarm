@@ -6,16 +6,33 @@
 
 html, body, #root {
   width: 100%;
-  height: 100%;
+  min-height: 100%;
   margin: 0;
   padding: 0;
-  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  html, body, #root {
+    height: 100%;
+    overflow: hidden;
+  }
 }
 
 body {
   color: var(--color-ink);
   background: var(--color-night);
   font-family: var(--font-body);
+  caret-color: var(--color-sun);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-leaf) 30%, transparent);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-sun);
+  outline-offset: 2px;
 }
 
 /* Custom scrollbars for logs and dialogs */
@@ -24,7 +41,7 @@ body {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.2);
+  background: rgba(0, 0, 0, 0.15);
 }
 ::-webkit-scrollbar-thumb {
   background: var(--color-border);

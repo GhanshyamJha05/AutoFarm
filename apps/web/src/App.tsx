@@ -7,7 +7,17 @@ import { ConsolePanel } from './components/ConsolePanel';
 import { TechTreeModal } from './components/TechTreeModal';
 import { CampaignModal } from './components/campaign/CampaignModal';
 import { MissionObjectivesBanner } from './components/campaign/MissionObjectivesBanner';
-import { Cpu, BookOpen, GitFork, Compass, Keyboard } from 'lucide-react';
+import { Cpu, BookOpen, GitFork, Compass, Keyboard, Sun, Moon } from 'lucide-react';
+
+function getInitialTheme(): 'dark' | 'light' {
+  try {
+    const saved = window.localStorage.getItem('autofarm_theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {
+    // ignore
+  }
+  return 'dark';
+}
 
 export function App() {
   const code = useGameStore((s) => s.code);
@@ -20,24 +30,27 @@ export function App() {
   const resetSim = useGameStore((s) => s.resetSim);
   const status = useGameStore((s) => s.status);
 
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
   const [isTechTreeOpen, setIsTechTreeOpen] = useState(false);
   const [isCampaignOpen, setIsCampaignOpen] = useState(false);
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
 
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem('autofarm_theme', theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
   const toggleTheme = () => {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    document.documentElement.setAttribute('data-theme', next);
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
   // Global Keyboard Shortcuts (F5 to run/pause, F6/F10 to step, F7 to reset)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore if typing inside text input or textarea
-      const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
-
       if (e.key === 'F5') {
         e.preventDefault();
         if (status === 'running') {
@@ -59,55 +72,58 @@ export function App() {
   }, [runCode, pauseCode, stepCode, resetSim, status]);
 
   return (
-    <div className="w-screen h-screen flex flex-col bg-[var(--color-night)] text-[var(--color-ink)] overflow-hidden">
+    <div className="w-full min-h-screen lg:h-screen flex flex-col bg-[var(--color-night)] text-[var(--color-ink)] lg:overflow-hidden">
       {/* Top Header */}
       <header
         role="banner"
-        className="h-14 px-4 flex items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-panel)] shrink-0"
+        className="min-h-14 px-3 sm:px-4 py-2 flex items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-panel)] shrink-0"
       >
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-[#a8ce79] flex items-center justify-center text-[#17251d] font-bold shadow">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-[#a8ce79] flex items-center justify-center text-[#17251d] font-bold shadow shrink-0">
             <Cpu size={18} />
           </div>
-          <div>
-            <h1 className="font-bold tracking-wide text-sm font-display leading-tight">
+          <div className="min-w-0">
+            <h1 className="font-bold tracking-wide text-sm font-display leading-tight truncate">
               AUTOFARM
             </h1>
-            <p className="text-[10px] text-[var(--color-ink-muted)]">
+            <p className="text-[11px] text-[var(--color-ink-muted)] truncate hidden sm:block">
               Algorithmic Agriculture Engine
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <button
             onClick={() => setShowShortcutsHelp(!showShortcutsHelp)}
             title="Keyboard Shortcuts"
             aria-label="Keyboard Shortcuts"
-            className="hidden sm:flex items-center gap-1 text-xs px-2.5 py-1.5 rounded bg-[var(--color-panel-raised)] hover:bg-[#344d3d] border border-[var(--color-border)] text-[var(--color-ink-muted)] transition cursor-pointer"
+            aria-expanded={showShortcutsHelp}
+            className="hidden sm:flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md bg-[var(--color-panel-raised)] hover:brightness-110 border border-[var(--color-border)] text-[var(--color-ink-muted)] transition cursor-pointer whitespace-nowrap"
           >
             <Keyboard size={14} /> Shortcuts
           </button>
           <button
             onClick={() => setIsCampaignOpen(true)}
             aria-label="Open Campaign Missions"
-            className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded bg-[#a8ce79] hover:bg-[#96be67] text-[#17251d] font-semibold shadow transition cursor-pointer"
+            className="flex items-center gap-1.5 text-xs px-2.5 sm:px-3 py-1.5 rounded-md bg-[#a8ce79] hover:bg-[#96be67] text-[#17251d] font-semibold shadow-sm transition cursor-pointer whitespace-nowrap"
           >
             <Compass size={15} /> Campaign
           </button>
           <button
             onClick={() => setIsTechTreeOpen(true)}
             aria-label="Open Tech Tree"
-            className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded bg-[#f3c875] hover:bg-[#e4b967] text-black font-semibold shadow transition cursor-pointer"
+            className="flex items-center gap-1.5 text-xs px-2.5 sm:px-3 py-1.5 rounded-md bg-[#f3c875] hover:bg-[#e4b967] text-[#17251d] font-semibold shadow-sm transition cursor-pointer whitespace-nowrap"
           >
             <GitFork size={15} /> Tech Tree
           </button>
           <button
             onClick={toggleTheme}
             aria-label={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Theme`}
-            className="text-xs px-2.5 py-1.5 rounded bg-[var(--color-panel-raised)] hover:bg-[#344d3d] border border-[var(--color-border)] text-[var(--color-ink-muted)] transition cursor-pointer"
+            title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Theme`}
+            className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-md bg-[var(--color-panel-raised)] hover:brightness-110 border border-[var(--color-border)] text-[var(--color-ink)] transition cursor-pointer whitespace-nowrap"
           >
-            {theme === 'dark' ? 'Light' : 'Dark'}
+            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            <span className="hidden sm:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
           </button>
         </div>
       </header>
@@ -117,17 +133,18 @@ export function App() {
         <div
           role="region"
           aria-label="Keyboard shortcuts"
-          className="bg-emerald-950/80 border-b border-emerald-800 text-emerald-200 px-4 py-1.5 text-xs flex items-center justify-between"
+          className="bg-[var(--color-panel-raised)] border-b border-[var(--color-border)] text-[var(--color-ink)] px-4 py-1.5 text-xs flex items-center justify-between gap-4 shrink-0"
         >
-          <div className="flex items-center gap-4">
-            <span><kbd className="px-1.5 py-0.5 bg-black/40 rounded border border-emerald-700 font-mono">F5</kbd> Run / Pause</span>
-            <span><kbd className="px-1.5 py-0.5 bg-black/40 rounded border border-emerald-700 font-mono">F6</kbd> Step Next</span>
-            <span><kbd className="px-1.5 py-0.5 bg-black/40 rounded border border-emerald-700 font-mono">F7</kbd> Reset Sim</span>
-            <span><kbd className="px-1.5 py-0.5 bg-black/40 rounded border border-emerald-700 font-mono">Ctrl+Space</kbd> Auto-Complete</span>
+          <div className="flex flex-wrap items-center gap-4">
+            <span><kbd className="px-1.5 py-0.5 bg-[var(--color-night)] rounded border border-[var(--color-border)] font-mono">F5</kbd> Run / Pause</span>
+            <span><kbd className="px-1.5 py-0.5 bg-[var(--color-night)] rounded border border-[var(--color-border)] font-mono">F6</kbd> Step Next</span>
+            <span><kbd className="px-1.5 py-0.5 bg-[var(--color-night)] rounded border border-[var(--color-border)] font-mono">F7</kbd> Reset Sim</span>
+            <span><kbd className="px-1.5 py-0.5 bg-[var(--color-night)] rounded border border-[var(--color-border)] font-mono">Ctrl+Space</kbd> Auto-Complete</span>
           </div>
           <button
             onClick={() => setShowShortcutsHelp(false)}
-            className="text-emerald-400 hover:text-white cursor-pointer font-bold"
+            aria-label="Close shortcuts bar"
+            className="text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] cursor-pointer font-bold px-1"
           >
             ×
           </button>
@@ -140,24 +157,24 @@ export function App() {
       {/* Main Workspace: Farm Canvas + Code Editor */}
       <main
         role="main"
-        className="flex-1 p-3 grid grid-cols-1 lg:grid-cols-2 gap-3 min-h-0 overflow-hidden"
+        className="flex-1 p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-3 lg:min-h-0 lg:overflow-hidden"
       >
         {/* Left: Interactive Pixi Farm Canvas */}
-        <section aria-label="Farm View and Controls" className="flex flex-col gap-3 h-full min-h-0">
+        <section aria-label="Farm View and Controls" className="flex flex-col gap-3 lg:h-full lg:min-h-0">
           <ControlBar />
-          <div className="flex-1 min-h-0">
+          <div className="h-[320px] sm:h-[380px] lg:h-auto lg:flex-1 lg:min-h-0">
             <FarmCanvas />
           </div>
           <ConsolePanel />
         </section>
 
-        {/* Right: Monaco Code Editor */}
-        <section aria-label="Code Editor" className="flex flex-col gap-2 h-full min-h-0">
-          <div className="flex items-center justify-between px-2 text-xs text-[var(--color-ink-muted)]">
-            <span className="font-mono flex items-center gap-1">
-              <BookOpen size={13} /> drone_routine.py
+        {/* Right: Code Editor */}
+        <section aria-label="Code Editor" className="flex flex-col gap-2 h-[420px] lg:h-full lg:min-h-0">
+          <div className="flex items-center justify-between gap-2 px-1 text-xs text-[var(--color-ink-muted)] shrink-0">
+            <span className="font-mono flex items-center gap-1.5 font-medium text-[var(--color-ink)] whitespace-nowrap">
+              <BookOpen size={13} className="text-[var(--color-leaf)]" /> drone_routine.py
             </span>
-            <span className="italic">Deterministic Steppable Python-like Engine</span>
+            <span className="italic truncate">Deterministic Steppable Python-like Engine</span>
           </div>
           <div className="flex-1 min-h-0">
             <CodeEditor

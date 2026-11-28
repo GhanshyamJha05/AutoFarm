@@ -11,30 +11,31 @@ export const MissionObjectivesBanner: React.FC = () => {
   const level = CAMPAIGN_LEVELS.find((l) => l.id === currentLevelId) || CAMPAIGN_LEVELS[0]!;
 
   return (
-    <div className="flex flex-col bg-[#18261e] border-b border-[var(--color-border)] text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-        <div className="flex items-center gap-3">
-          <span className="font-mono font-bold text-[#f3c875] bg-[#121c16] px-2 py-0.5 rounded border border-[var(--color-border)]">
+    <div className="flex flex-col bg-[var(--color-panel-raised)] border-b border-[var(--color-border)] text-xs shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4 py-2">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
+          <span className="font-mono font-bold text-[var(--color-sun)] bg-[var(--color-night)] px-2 py-0.5 rounded border border-[var(--color-border)] whitespace-nowrap">
             MISSION {level.number}
           </span>
-          <span className="font-semibold text-[var(--color-ink)]">{level.title}:</span>
-          <span className="text-[var(--color-ink-muted)] italic">{level.pedagogicalFocus}</span>
+          <span className="font-semibold text-[var(--color-ink)] whitespace-nowrap">{level.title}:</span>
+          <span className="text-[var(--color-ink-muted)] italic truncate">{level.pedagogicalFocus}</span>
         </div>
 
         {/* Objectives & Hint toggle */}
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
           <button
             onClick={() => setShowHint(!showHint)}
-            className="flex items-center gap-1 text-[var(--color-ink-muted)] hover:text-[#f3c875] transition cursor-pointer"
+            aria-expanded={showHint}
+            className="flex items-center gap-1 text-[var(--color-ink-muted)] hover:text-[var(--color-sun)] transition cursor-pointer whitespace-nowrap"
             title="Toggle Mission Hint"
             aria-label="Toggle Mission Hint"
           >
-            <Lightbulb size={13} className={showHint ? 'text-[#f3c875]' : ''} />
+            <Lightbulb size={13} className={showHint ? 'text-[var(--color-sun)]' : ''} />
             <span>Hint</span>
           </button>
 
-          <div className="flex items-center gap-2">
-            <Target size={14} className="text-[#a8ce79]" />
+          <div className="flex items-center gap-2 whitespace-nowrap">
+            <Target size={14} className="text-[var(--color-leaf)] shrink-0" />
             <span className="text-[var(--color-ink-muted)]">Objective:</span>
             {level.objectives.map((obj) => {
               const current = inventory[obj.crop] || 0;
@@ -42,10 +43,10 @@ export const MissionObjectivesBanner: React.FC = () => {
               return (
                 <span
                   key={obj.crop}
-                  className={`font-mono font-bold px-2 py-0.5 rounded ${
+                  className={`font-mono font-bold px-2 py-0.5 rounded tabular-nums whitespace-nowrap ${
                     complete
-                      ? 'bg-[#a8ce79]/20 text-[#a8ce79] border border-[#a8ce79]/50'
-                      : 'bg-[#121c16] text-[var(--color-ink)] border border-[var(--color-border)]'
+                      ? 'bg-[#a8ce79]/20 text-[var(--color-leaf)] border border-[#a8ce79]/50'
+                      : 'bg-[var(--color-night)] text-[var(--color-ink)] border border-[var(--color-border)]'
                   }`}
                 >
                   {current} / {obj.count} {obj.crop}
@@ -55,8 +56,8 @@ export const MissionObjectivesBanner: React.FC = () => {
           </div>
 
           {/* 3-Star threshold */}
-          <div className="flex items-center gap-1.5 font-mono text-[var(--color-ink-muted)]">
-            <Award size={14} className="text-[#f3c875]" />
+          <div className="flex items-center gap-1.5 font-mono text-[var(--color-ink-muted)] whitespace-nowrap tabular-nums">
+            <Award size={14} className="text-[var(--color-sun)] shrink-0" />
             <span>3★ Goal: &le;{level.starCriteria.threeStarsMaxTicks} ticks</span>
           </div>
         </div>
@@ -64,12 +65,11 @@ export const MissionObjectivesBanner: React.FC = () => {
 
       {/* Expandable Hint Ribbon */}
       {showHint && level.hint && (
-        <div className="px-4 py-1.5 bg-[#121c16] border-t border-[var(--color-border)] text-[var(--color-ink-muted)] flex items-center gap-2">
-          <Lightbulb size={13} className="text-[#f3c875] shrink-0" />
-          <span><strong className="text-[#f3c875]">Mission Hint:</strong> {level.hint}</span>
+        <div className="px-3 sm:px-4 py-1.5 bg-[var(--color-night)] border-t border-[var(--color-border)] text-[var(--color-ink-muted)] flex items-center gap-2">
+          <Lightbulb size={13} className="text-[var(--color-sun)] shrink-0" />
+          <span><strong className="text-[var(--color-sun)]">Mission Hint:</strong> {level.hint}</span>
         </div>
       )}
     </div>
   );
 };
-
