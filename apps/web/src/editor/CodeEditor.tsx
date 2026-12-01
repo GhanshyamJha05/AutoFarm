@@ -87,7 +87,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
               type: 'function',
               detail: `(${spec.tickCost} ticks) ${spec.category}`,
               info: `${spec.description}\n\nExample:\n${spec.example}`,
-              apply: spec.params.length > 0 ? `${spec.name}()` : `${spec.name}()`,
+              apply: spec.params.length > 0 ? `${spec.name}(${spec.params.map((p) => `<${p.name}>`).join(', ')})` : `${spec.name}()`,
             })),
           };
         },

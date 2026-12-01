@@ -16,7 +16,3 @@ func main() {
 	log.Printf("Autofarm API running on port :%s\n", port)
 	log.Fatal(http.ListenAndServe(":"+port, server.Routes()))
 }
-
-func newHandler() http.Handler {
-	return NewServer().Routes()
-}

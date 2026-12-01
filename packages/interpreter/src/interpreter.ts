@@ -91,6 +91,9 @@ export class Interpreter {
         return null;
       },
       range: (startOrStop: number, stop?: number, step: number = 1) => {
+        if (step === 0) {
+          throw new Error("range() arg 3 must not be zero");
+        }
         let start = 0;
         let end = startOrStop;
         if (stop !== undefined) {
@@ -153,7 +156,12 @@ export class Interpreter {
         return Math.max(...(flat as number[]));
       },
       random: () => this.rng.nextFloat(),
-      randint: (min: number, max: number) => this.rng.nextRange(min, max),
+      randint: (min: number, max: number) => {
+        if (min > max) {
+          throw new Error(`randint() requires min <= max, got min=${min}, max=${max}`);
+        }
+        return this.rng.nextRange(min, max);
+      },
       ...this.hostContext,
     };
 
@@ -708,6 +716,15 @@ export class Interpreter {
       if (a.length !== b.length) return false;
       for (let i = 0; i < a.length; i++) {
         if (!this.isEqual(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null && !Array.isArray(a) && !Array.isArray(b)) {
+      const keysA = Object.keys(a as Record<string, unknown>);
+      const keysB = Object.keys(b as Record<string, unknown>);
+      if (keysA.length !== keysB.length) return false;
+      for (const k of keysA) {
+        if (!this.isEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
       }
       return true;
     }

@@ -15,21 +15,36 @@ import (
 )
 
 type Store struct {
-	mu           sync.RWMutex
-	users        map[string]*User             // id -> user
-	usersByEmail map[string]*User             // email -> user
-	sessions     map[string]string            // sessionToken -> userId
-	saves        map[string]*CloudSave        // userId -> save
-	leaderboards map[string][]*LeaderboardEntry // levelId -> entries
+	mu               sync.RWMutex
+	users            map[string]*User             // id -> user
+	usersByEmail     map[string]*User             // email -> user
+	sessions         map[string]sessionRecord     // sessionToken -> {userId, createdAt}
+	saves            map[string]*CloudSave        // userId -> save
+	leaderboards     map[string][]*LeaderboardEntry // levelId -> entries
+	authAttempts     map[string]int               // identifier -> failed attempt count
+	authAttemptTimes map[string]time.Time         // identifier -> window start time
 }
+
+type sessionRecord struct {
+	userID    string
+	createdAt time.Time
+}
+
+const (
+	sessionTTL      = 72 * time.Hour
+	rateLimitWindow = 15 * time.Minute
+	maxAuthAttempts = 5
+)
 
 func NewStore() *Store {
 	return &Store{
-		users:        make(map[string]*User),
-		usersByEmail: make(map[string]*User),
-		sessions:     make(map[string]string),
-		saves:        make(map[string]*CloudSave),
-		leaderboards: make(map[string][]*LeaderboardEntry),
+		users:            make(map[string]*User),
+		usersByEmail:     make(map[string]*User),
+		sessions:         make(map[string]sessionRecord),
+		saves:            make(map[string]*CloudSave),
+		leaderboards:     make(map[string][]*LeaderboardEntry),
+		authAttempts:     make(map[string]int),
+		authAttemptTimes: make(map[string]time.Time),
 	}
 }
 
@@ -48,15 +63,15 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /health", s.handleHealth)
 
-	// Auth
-	mux.HandleFunc("POST /api/auth/register", s.handleRegister)
-	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
+	// Auth (with rate limiting on register/login)
+	mux.HandleFunc("POST /api/auth/register", s.rateLimit(s.handleRegister, "register"))
+	mux.HandleFunc("POST /api/auth/login", s.rateLimit(s.handleLogin, "login"))
 	mux.HandleFunc("POST /api/auth/guest", s.handleGuest)
 	mux.HandleFunc("GET /api/auth/me", s.handleMe)
 
-	// Saves
-	mux.HandleFunc("POST /api/saves/sync", s.handleSaveSync)
-	mux.HandleFunc("GET /api/saves/load", s.handleSaveLoad)
+	// Saves (require authentication)
+	mux.HandleFunc("POST /api/saves/sync", s.requireAuth(s.handleSaveSync))
+	mux.HandleFunc("GET /api/saves/load", s.requireAuth(s.handleSaveLoad))
 
 	// Leaderboards & Verification
 	mux.HandleFunc("GET /api/leaderboard/{levelId}", s.handleGetLeaderboard)
@@ -74,7 +89,6 @@ func (s *Server) Routes() http.Handler {
 			}
 			path := filepath.Join(staticDir, filepath.Clean(r.URL.Path))
 			if info, err := os.Stat(path); err != nil || info.IsDir() {
-				// Fallback to index.html for SPA client-side routing
 				http.ServeFile(w, r, filepath.Join(staticDir, "index.html"))
 				return
 			}
@@ -96,6 +110,50 @@ func (s *Server) corsMiddleware(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// rateLimit wraps a handler with per-identifier rate limiting for auth endpoints.
+func (s *Server) rateLimit(next http.HandlerFunc, key string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		identifier := r.RemoteAddr
+		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
+			identifier = forwarded
+		}
+		storeKey := key + ":" + identifier
+
+		s.store.mu.Lock()
+		now := time.Now()
+		lastTime, hasTime := s.store.authAttemptTimes[storeKey]
+		if hasTime && now.Sub(lastTime) > rateLimitWindow {
+			s.store.authAttempts[storeKey] = 0
+			delete(s.store.authAttemptTimes, storeKey)
+		}
+		attempts := s.store.authAttempts[storeKey]
+		if attempts >= maxAuthAttempts {
+			s.store.mu.Unlock()
+			writeError(w, http.StatusTooManyRequests, "Too many attempts, please try again later")
+			return
+		}
+		s.store.authAttempts[storeKey] = attempts + 1
+		if !hasTime {
+			s.store.authAttemptTimes[storeKey] = now
+		}
+		s.store.mu.Unlock()
+
+		next(w, r)
+	}
+}
+
+// requireAuth ensures the request has a valid, non-expired session.
+func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user := s.getUserFromRequest(r)
+		if user == nil {
+			writeError(w, http.StatusUnauthorized, "Not authenticated")
+			return
+		}
+		next(w, r)
+	}
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -148,10 +206,10 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.store.users[user.ID] = user
-	s.store.usersByEmail[user.Email] = user
+	s.store.usersByEmail[body.Email] = user
 
 	token := uuid.New().String()
-	s.store.sessions[token] = user.ID
+	s.store.sessions[token] = sessionRecord{userID: user.ID, createdAt: time.Now().UTC()}
 
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session_token",
@@ -159,6 +217,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
+		Secure:   true,
 	})
 
 	writeJSON(w, http.StatusCreated, map[string]interface{}{"user": user, "token": token})
@@ -189,7 +248,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	token := uuid.New().String()
-	s.store.sessions[token] = user.ID
+	s.store.sessions[token] = sessionRecord{userID: user.ID, createdAt: time.Now().UTC()}
 
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session_token",
@@ -197,6 +256,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
+		Secure:   true,
 	})
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{"user": user, "token": token})
@@ -217,7 +277,16 @@ func (s *Server) handleGuest(w http.ResponseWriter, _ *http.Request) {
 
 	s.store.users[user.ID] = user
 	token := uuid.New().String()
-	s.store.sessions[token] = user.ID
+	s.store.sessions[token] = sessionRecord{userID: user.ID, createdAt: time.Now().UTC()}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "session_token",
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   true,
+	})
 
 	writeJSON(w, http.StatusCreated, map[string]interface{}{"user": user, "token": token})
 }
@@ -317,7 +386,7 @@ func (s *Server) handleSubmitScore(w http.ResponseWriter, r *http.Request) {
 		LevelID:     req.LevelID,
 		UserID:      userID,
 		DisplayName: displayName,
-		Ticks:       req.ClaimedTicks,
+		Ticks:       verification.SimulatedTicks, // Use verified ticks, not claimed
 		Code:        req.Code,
 		Verified:    true,
 		CreatedAt:   time.Now().UTC(),
@@ -371,12 +440,17 @@ func (s *Server) getUserFromRequest(r *http.Request) *User {
 	}
 
 	s.store.mu.RLock()
-	userID, exists := s.store.sessions[token]
+	session, exists := s.store.sessions[token]
 	if !exists {
 		s.store.mu.RUnlock()
 		return nil
 	}
-	user := s.store.users[userID]
+	// Check session expiration
+	if time.Since(session.createdAt) > sessionTTL {
+		s.store.mu.RUnlock()
+		return nil
+	}
+	user := s.store.users[session.userID]
 	s.store.mu.RUnlock()
 	return user
 }

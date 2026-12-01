@@ -1,5 +1,6 @@
 import { CropType, CropState, SoilType, Direction } from './api-spec.js';
 import { SeededRNG } from '@autofarm/interpreter';
+import { CROP_DEFINITIONS } from './crops.js';
 
 export interface FarmTile {
   x: number;
@@ -64,6 +65,11 @@ export class FarmGrid {
     if (cropType !== 'hay' && tile.soil === 'grass') {
       return false;
     }
+    // Check moisture requirement for the crop
+    const cropDef = CROP_DEFINITIONS[cropType];
+    if (cropDef && tile.moisture < cropDef.waterNeed) {
+      return false; // Soil too dry for this crop
+    }
     if (tile.crop !== null) {
       return false; // already occupied
     }
@@ -100,9 +106,9 @@ export class FarmGrid {
       yieldCount = crop.petalCount;
     }
 
-    // 2. Pumpkin mega-cluster: If entire 3x3 or 2x2 is full of mature pumpkins, big yield
+    // 2. Pumpkin mega-cluster: If entire 3x3 or 2x2 area around this tile is full of mature pumpkins, big yield
     if (crop.type === 'pumpkin') {
-      const fullAreaBonus = this.checkAreaCrop(crop.type);
+      const fullAreaBonus = this.checkAreaCrop(x, y, crop.type);
       if (fullAreaBonus > 1) {
         yieldCount = fullAreaBonus * 5;
       }
@@ -135,7 +141,7 @@ export class FarmGrid {
    * Advance simulation world ticks (crop growth, moisture evaporation).
    */
   public advanceTicks(ticks: number): void {
-    // 1000 ticks = 1 growth cycle step
+    // 500 ticks = 1 growth cycle step
     const growthCycles = ticks / 500;
     if (growthCycles <= 0) return;
 
@@ -187,13 +193,15 @@ export class FarmGrid {
     return crops;
   }
 
-  private checkAreaCrop(cropType: CropType): number {
+  /**
+   * Count mature pumpkins in a 3x3 neighborhood around (x, y).
+   * Used for the pumpkin mega-cluster harvest bonus.
+   */
+  private checkAreaCrop(centerX: number, centerY: number, cropType: CropType): number {
     let count = 0;
-    for (let y = 0; y < this.size; y++) {
-      const row = this.tiles[y];
-      if (!row) continue;
-      for (let x = 0; x < this.size; x++) {
-        const tile = row[x];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const tile = this.getTile(centerX + dx, centerY + dy);
         const c = tile?.crop;
         if (c && c.type === cropType && c.isMature) {
           count++;

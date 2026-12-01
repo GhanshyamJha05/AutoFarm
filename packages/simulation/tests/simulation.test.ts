@@ -43,6 +43,7 @@ harvest()
     expect(successGrass).toBe(false);
 
     farm.till(0, 0);
+    farm.water(0, 0);
     const successTilled = farm.plant(0, 0, 'carrot');
     expect(successTilled).toBe(true);
   });
@@ -78,6 +79,46 @@ for i in range(2500):
     expect(res.ticks).toBeGreaterThanOrEqual(500000);
     // Should run within 1-2 seconds easily
     expect(elapsed).toBeLessThan(4000);
+  });
+
+  it('pumpkin area bonus checks local 3x3 neighborhood, not whole grid', () => {
+    // On a 6x6 grid, plant pumpkins far apart - they should NOT trigger the bonus
+    const farm = new FarmGrid(6);
+    // Plant pumpkins at (0,0) and (3,3) - far apart even with wrapping
+    farm.till(0, 0);
+    farm.water(0, 0);
+    farm.plant(0, 0, 'pumpkin');
+    farm.till(3, 3);
+    farm.water(3, 3);
+    farm.plant(3, 3, 'pumpkin');
+
+    // Advance ticks to mature both pumpkins
+    farm.advanceTicks(5000);
+
+    // Harvest from (0,0) - should NOT get bonus since (3,3) is too far
+    const result1 = farm.harvest(0, 0);
+    expect(result1).not.toBeNull();
+    if (result1) {
+      expect(result1.yieldCount).toBe(1); // No bonus from distant pumpkin
+    }
+
+    // Now plant a 3x3 block of pumpkins and verify bonus triggers
+    const farm2 = new FarmGrid(6);
+    for (let y = 1; y <= 3; y++) {
+      for (let x = 1; x <= 3; x++) {
+        farm2.till(x, y);
+        farm2.water(x, y);
+        farm2.plant(x, y, 'pumpkin');
+      }
+    }
+    farm2.advanceTicks(5000);
+
+    // Harvest center pumpkin - should get 3x3 = 9 pumpkins * 5 = 45 yield
+    const result2 = farm2.harvest(2, 2);
+    expect(result2).not.toBeNull();
+    if (result2) {
+      expect(result2.yieldCount).toBeGreaterThan(1);
+    }
   });
 });
 

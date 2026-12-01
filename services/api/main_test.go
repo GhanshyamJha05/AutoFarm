@@ -124,3 +124,109 @@ move('east')
 		t.Fatalf("expected 403 Forbidden for tampered score, got %d", wHacked.Code)
 	}
 }
+
+func TestAntiCheatLoopHandling(t *testing.T) {
+	server := NewServer()
+
+	// A for loop with 100 moves should cost 100 * 200 = 20,000 ticks
+	loopReq, _ := json.Marshal(ReplayVerificationRequest{
+		LevelID:         "lvl_01",
+		Code: `
+for i in range(100):
+    move("east")
+`,
+		Seed:            1337,
+		ClaimedTicks:    20000,
+		InitialGridSize: 3,
+	})
+
+	w := httptest.NewRecorder()
+	server.Routes().ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/verify", bytes.NewReader(loopReq)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("verify failed: %d (%s)", w.Code, w.Body.String())
+	}
+	var res ReplayVerificationResult
+	_ = json.NewDecoder(w.Body).Decode(&res)
+	if !res.Valid {
+		t.Fatalf("loop verification should be valid, got: %s", res.Reason)
+	}
+	if res.SimulatedTicks != 20000 {
+		t.Fatalf("expected 20000 simulated ticks for 100 moves, got %d", res.SimulatedTicks)
+	}
+
+	// Claimed ticks too low (1 tick for 100 moves in a loop) should be rejected
+	lowReq, _ := json.Marshal(ReplayVerificationRequest{
+		LevelID:         "lvl_01",
+		Code: `
+for i in range(100):
+    move("east")
+`,
+		Seed:            1337,
+		ClaimedTicks:    1,
+		InitialGridSize: 3,
+	})
+
+	wLow := httptest.NewRecorder()
+	server.Routes().ServeHTTP(wLow, httptest.NewRequest(http.MethodPost, "/api/verify", bytes.NewReader(lowReq)))
+	if wLow.Code != http.StatusOK {
+		t.Fatalf("verify failed: %d (%s)", wLow.Code, wLow.Body.String())
+	}
+	var lowRes ReplayVerificationResult
+	_ = json.NewDecoder(wLow.Body).Decode(&lowRes)
+	if lowRes.Valid {
+		t.Fatalf("claimed ticks too low should be invalid")
+	}
+
+	// While loop should also be counted
+	whileReq, _ := json.Marshal(ReplayVerificationRequest{
+		LevelID:         "lvl_01",
+		Code: `
+count = 0
+while count < 10:
+    move("east")
+    count = count + 1
+`,
+		Seed:            1337,
+		ClaimedTicks:    4000,
+		InitialGridSize: 3,
+	})
+
+	wWhile := httptest.NewRecorder()
+	server.Routes().ServeHTTP(wWhile, httptest.NewRequest(http.MethodPost, "/api/verify", bytes.NewReader(whileReq)))
+	if wWhile.Code != http.StatusOK {
+		t.Fatalf("verify failed: %d (%s)", wWhile.Code, wWhile.Body.String())
+	}
+	var whileRes ReplayVerificationResult
+	_ = json.NewDecoder(wWhile.Body).Decode(&whileRes)
+	if !whileRes.Valid {
+		t.Fatalf("while loop verification should be valid, got: %s", whileRes.Reason)
+	}
+	// 10 iterations * (move 200 + count += 1 arithmetic/variable ops) ~= 2000+
+	if whileRes.SimulatedTicks < 2000 {
+		t.Fatalf("expected while loop to cost at least 2000 ticks, got %d", whileRes.SimulatedTicks)
+	}
+}
+
+func TestAntiCheatCodeParseError(t *testing.T) {
+	server := NewServer()
+
+	// Invalid Python-like code should be rejected
+	badReq, _ := json.Marshal(ReplayVerificationRequest{
+		LevelID:         "lvl_01",
+		Code: `this is not valid python code !!!`,
+		Seed:            1337,
+		ClaimedTicks:    100,
+		InitialGridSize: 3,
+	})
+
+	w := httptest.NewRecorder()
+	server.Routes().ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/verify", bytes.NewReader(badReq)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("verify failed: %d (%s)", w.Code, w.Body.String())
+	}
+	var res ReplayVerificationResult
+	_ = json.NewDecoder(w.Body).Decode(&res)
+	if res.Valid {
+		t.Fatalf("invalid code should be rejected")
+	}
+}

@@ -133,4 +133,27 @@ indexed = enumerate(["first", "second"])
     expect(res.scope.pairs).toEqual([['x', 1], ['y', 2]]);
     expect(res.scope.indexed).toEqual([[0, 'first'], [1, 'second']]);
   });
+
+  it('throws when randint min > max', () => {
+    expect(() => runScript('x = randint(10, 1)')).toThrowError(/min <= max/);
+  });
+
+  it('throws when range step is zero', () => {
+    expect(() => runScript('x = range(1, 10, 0)')).toThrowError(/must not be zero/);
+  });
+
+  it('supports dictionary equality comparison', () => {
+    const res = runScript('d1 = {"a": 1, "b": 2}\nd2 = {"b": 2, "a": 1}\nd3 = {"a": 1, "b": 3}\neq12 = d1 == d2\neq13 = d1 == d3');
+    expect(res.scope.eq12).toBe(true);
+    expect(res.scope.eq13).toBe(false);
+  });
+
+  it('handles for loops correctly in deterministic execution', () => {
+    const res = runScript(`
+total = 0
+for i in range(5):
+    total += i
+`);
+    expect(res.scope.total).toBe(10);
+  });
 });
